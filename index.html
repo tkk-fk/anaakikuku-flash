@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<title>わくわく！あなあき九九カード</title>
+<style>
+  :root {
+    --bg: #eaf4fc;
+    --card: #ffffff;
+    --ink: #1e3a5f;
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --green: #15803d;
+    --ring: #cfe4f5;
+    --radius: 24px;
+    --shadow: 0 8px 32px rgba(0,0,0,.1);
+  }
+  *{ box-sizing:border-box }
+  html,body{ height:100% }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 画面いっぱい（dvh対応） */
+  .card{
+    width:100%;
+    height:100vh;         /* fallback */
+    height:100dvh;        /* 実表示高さ */
+    display:grid; grid-template-rows: auto 1fr;
+    background: var(--card);
+    position: relative;
+  }
+  .card.playing{ 
+    cursor: pointer; 
+    grid-template-rows: 0 1fr;
+  }
+  .card.playing *{ user-select:none; }
+
+  /* --- 設定（ヘッダー） --- */
+  .header{
+    padding: clamp(16px, 3vw, 36px);
+    text-align: center;
+    overflow-y: auto;
+  }
+  .header h1{
+    margin: 0 0 clamp(10px, 2vw, 16px);
+    font-size: clamp(28px, 4vw, 48px);
+    color: var(--accent);
+  }
+  .group{ margin: clamp(10px, 1.6vw, 16px) 0 clamp(14px, 2vw, 24px); }
+  .group h2{
+    margin: 0 0 clamp(8px, 1.2vw, 12px);
+    font-size: clamp(14px, 1.8vw, 22px);
+    color:#4a6583; font-weight:700;
+  }
+
+  .dan-selector{
+    display:grid; grid-template-columns:repeat(3,1fr);
+    gap: clamp(8px, 1.2vw, 16px);
+    margin-bottom: clamp(6px, 1vw, 12px);
+    padding: 0 clamp(4px, 1vw, 12px);
+  }
+  .dan-actions{
+    display:flex; gap: clamp(8px, 1.2vw, 16px);
+    justify-content:center; margin-top: clamp(6px, 1vw, 12px);
+  }
+  .pill-row{
+    display:flex; flex-wrap:wrap; gap: clamp(8px, 1.2vw, 16px); justify-content:center;
+    padding: 0 clamp(4px, 1vw, 12px);
+  }
+
+  .dan-btn,.pill,.mini-pill{
+    border:2px solid var(--ring); border-radius:16px;
+    background:#fff; color:var(--ink); cursor:pointer; transition:all .2s ease;
+  }
+  .dan-btn{
+    padding: clamp(12px, 2.2vw, 22px) 0;
+    font-size: clamp(28px, 4.8vw, 64px); font-weight: 800;
+  }
+  .pill{
+    padding: clamp(10px, 1.8vw, 18px) clamp(14px, 2.4vw, 28px);
+    font-size: clamp(18px, 2.6vw, 32px); font-weight: 700;
+  }
+  .mini-pill{
+    padding: clamp(6px, 1.2vw, 10px) clamp(10px, 2vw, 16px);
+    font-size: clamp(14px, 1.8vw, 22px); font-weight: 600;
+  }
+  .dan-btn:hover,.pill:hover,.mini-pill:hover{ background:#f0f7fc; transform: translateY(-2px); }
+  .selected{ background:var(--accent); color:#fff; border-color:var(--accent); transform:scale(1.05); }
+
+  .btn{
+    border:none; border-radius:99px;
+    padding: clamp(12px, 2.2vw, 24px) clamp(24px, 4vw, 48px);
+    font-size: clamp(22px, 3.2vw, 40px); font-weight: 800;
+    background: var(--accent); color:#fff; cursor:pointer; transition: background-color .2s ease;
+  }
+  .btn:hover{ background: var(--accent-hover); }
+  .btn:disabled{ opacity:.5; cursor:not-allowed }
+
+  /* --- 問題（中央ステージ） --- */
+  .stage{
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: clamp(16px, 3vw, 36px);
+  }
+  .eq{
+    display:flex; align-items:center; justify-content:center;
+    gap: clamp(16px, 4vw, 48px);
+    font-weight: 900; line-height: 1.1;
+  }
+  .piece{
+    font-size: clamp(80px, 16vw, 260px);
+    transition: color .2s ease;
+  }
+  /* 穴あきの「？」 */
+  .piece.blank{
+    color: var(--accent);
+  }
+  /* 答えが出たとき（緑＋ポップ） */
+  .piece.revealed{
+    color: var(--green);
+    animation: pop .35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes pop{
+    0%   { transform: scale(0.5); opacity: 0; }
+    100% { transform: scale(1);   opacity: 1; }
+  }
+
+  /* もどるボタン（プレイ中のみ表示） */
+  .back-btn{
+    position: absolute;
+    top: clamp(12px, 2vw, 24px);
+    left: clamp(12px, 2vw, 24px);
+    z-index: 10;
+    display: none;
+    border: 2px solid var(--ring);
+    border-radius: 99px;
+    background: #fff;
+    color: var(--ink);
+    padding: clamp(8px, 1.4vw, 14px) clamp(14px, 2.2vw, 22px);
+    font-size: clamp(14px, 1.8vw, 20px);
+    font-weight: 700;
+    cursor: pointer;
+    transition: all .2s ease;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+  }
+  .card.playing .back-btn{ display: inline-block; }
+  .back-btn:hover{ background: #f0f7fc; transform: translateY(-1px); }
+
+  .hidden{ display:none; }
+</style>
+</head>
+<body>
+  <main class="card" role="application">
+    <!-- ヘッダー -->
+    <section class="header" id="header">
+      <h1>あなあき九九</h1>
+
+      <div class="group">
+        <h2>だん をえらぶ（なんこでもOK）</h2>
+        <div class="dan-selector" id="dan-selector"></div>
+        <div class="dan-actions">
+          <button class="mini-pill" id="select-all">ぜんぶ</button>
+          <button class="mini-pill" id="clear-all">クリア</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>あなあき の ばしょ</h2>
+        <div class="pill-row" id="hide-row">
+          <button class="pill" data-hide="L">ひだり</button>
+          <button class="pill selected" data-hide="R">みぎ</button>
+          <button class="pill" data-hide="A">こたえ</button>
+          <button class="pill" data-hide="random">ランダム</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>しゅつだいじゅん</h2>
+        <div class="pill-row" id="mode-row">
+          <button class="pill selected" data-mode="rand">ランダム</button>
+          <button class="pill" data-mode="seq">じゅんばん</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>もんだいすう</h2>
+        <div class="pill-row" id="count-row">
+          <button class="pill" data-count="9">9</button>
+          <button class="pill selected" data-count="18">18</button>
+          <button class="pill" data-count="27">27</button>
+          <button class="pill" data-count="36">36</button>
+          <button class="pill" data-count="45">45</button>
+          <button class="pill" data-count="54">54</button>
+          <button class="pill" data-count="63">63</button>
+          <button class="pill" data-count="72">72</button>
+          <button class="pill" data-count="81">81</button>
+        </div>
+      </div>
+
+      <button class="btn" id="start" disabled>スタート</button>
+    </section>
+
+    <!-- ステージ -->
+    <section class="stage hidden" id="stage" aria-live="polite">
+      <div class="eq" id="eq">
+        <span class="piece" id="L"></span>
+        <span class="piece" id="X">×</span>
+        <span class="piece" id="R"></span>
+        <span class="piece" id="E">=</span>
+        <span class="piece" id="P"></span>
+      </div>
+    </section>
+
+    <!-- プレイ中だけ表示するもどるボタン -->
+    <button class="back-btn" id="back-to-settings" type="button" aria-label="せっていにもどる">← せってい</button>
+  </main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  // 画面
+  const card   = document.querySelector('.card');
+  const header = $('header');
+  const stage  = $('stage');
+
+  // 設定UI
+  const danSelector  = $('dan-selector');
+  const selectAllBtn = $('select-all');
+  const clearAllBtn  = $('clear-all');
+  const hideRow      = $('hide-row');
+  const modeRow      = $('mode-row');
+  const countRow     = $('count-row');
+  const startBtn     = $('start');
+
+  // 式の各要素（L × R = P）
+  let L = $('L'), X = $('X'), R = $('R'), E = $('E'), P = $('P');
+
+  // 状態
+  let problems = [];
+  let idx = 0;
+  let showingAnswer = false;
+  let running = false;
+  let hiddenEl = null;         // いま穴あきになっている要素
+  let hiddenValue = '';        // 穴に入る正しい値（文字列）
+  let selectedDans = [];
+  let selectedHide = 'R';      // 'L' | 'R' | 'A' | 'random'
+  let selectedMode = 'rand';   // 'rand' | 'seq'
+  let selectedCount = 18;
+
+  // 段ボタン（1〜9）
+  for (let i = 1; i <= 9; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'dan-btn';
+    btn.textContent = i;
+    btn.dataset.dan = i;
+    danSelector.appendChild(btn);
+  }
+
+  function refreshSelectedDans(){
+    selectedDans = Array.from(danSelector.querySelectorAll('.dan-btn.selected'))
+      .map(b => parseInt(b.dataset.dan, 10))
+      .sort((a,b)=>a-b);
+    startBtn.disabled = selectedDans.length === 0;
+  }
+
+  // 段トグル
+  danSelector.addEventListener('click', (e) => {
+    const btn = e.target.closest('.dan-btn');
+    if (!btn) return;
+    btn.classList.toggle('selected');
+    refreshSelectedDans();
+  });
+
+  // ぜんぶ / クリア
+  selectAllBtn.addEventListener('click', () => {
+    danSelector.querySelectorAll('.dan-btn').forEach(b => b.classList.add('selected'));
+    refreshSelectedDans();
+  });
+  clearAllBtn.addEventListener('click', () => {
+    danSelector.querySelectorAll('.dan-btn').forEach(b => b.classList.remove('selected'));
+    refreshSelectedDans();
+  });
+
+  // 穴あきの場所
+  hideRow.addEventListener('click', (e) => {
+    const b = e.target.closest('.pill'); if (!b) return;
+    hideRow.querySelectorAll('.pill').forEach(p=>p.classList.remove('selected'));
+    b.classList.add('selected');
+    selectedHide = b.dataset.hide;
+  });
+
+  // 出題順
+  modeRow.addEventListener('click', (e) => {
+    const b = e.target.closest('.pill'); if (!b) return;
+    modeRow.querySelectorAll('.pill').forEach(p=>p.classList.remove('selected'));
+    b.classList.add('selected');
+    selectedMode = b.dataset.mode;
+  });
+
+  // 問題数
+  countRow.addEventListener('click', (e) => {
+    const b = e.target.closest('.pill'); if (!b) return;
+    countRow.querySelectorAll('.pill').forEach(p=>p.classList.remove('selected'));
+    b.classList.add('selected');
+    selectedCount = parseInt(b.dataset.count, 10);
+  });
+
+  // 穴あき位置を決める
+  function resolveHidePos(){
+    if (selectedHide === 'random'){
+      const arr = ['L','R','A'];
+      return arr[Math.floor(Math.random()*3)];
+    }
+    return selectedHide;
+  }
+
+  // 問題生成
+  function createProblems(dans, count, mode) {
+    const list = [];
+    if (mode === 'seq') {
+      const onePass = [];
+      for (const d of [...dans].sort((a,b)=>a-b)) {
+        for (let r = 1; r <= 9; r++) onePass.push([d, r]);
+      }
+      while (list.length < count) list.push(...onePass);
+      list.length = count;
+    } else {
+      for (let i = 0; i < count; i++) {
+        const d = dans[Math.floor(Math.random()*dans.length)];
+        const r = Math.floor(Math.random()*9) + 1;
+        list.push([d, r]);
+      }
+    }
+    // 各問題に「穴の場所」をつける（random のときは問題ごとに抽選）
+    return list.map(([l,r]) => [l, r, resolveHidePos()]);
+  }
+
+  // 表示
+  function showProblem() {
+    const [l, r, pos] = problems[idx];
+    const product = l * r;
+
+    // いったん全部リセット
+    L.classList.remove('blank','revealed');
+    R.classList.remove('blank','revealed');
+    P.classList.remove('blank','revealed');
+
+    // 本来の数字を入れる
+    L.textContent = String(l);
+    R.textContent = String(r);
+    P.textContent = String(product);
+
+    // 1か所だけ「□」に差し替え
+    if (pos === 'L') {
+      hiddenEl = L; hiddenValue = String(l);
+      L.textContent = '□';
+    } else if (pos === 'R') {
+      hiddenEl = R; hiddenValue = String(r);
+      R.textContent = '□';
+    } else { // 'A'
+      hiddenEl = P; hiddenValue = String(product);
+      P.textContent = '□';
+    }
+    hiddenEl.classList.add('blank');
+    showingAnswer = false;
+  }
+
+  function showAnswer() {
+    hiddenEl.textContent = hiddenValue;
+    hiddenEl.classList.remove('blank');
+    // 再アニメーションさせるため、クラスを付け直す
+    hiddenEl.classList.remove('revealed');
+    // リフロー
+    void hiddenEl.offsetWidth;
+    hiddenEl.classList.add('revealed');
+    showingAnswer = true;
+  }
+
+  function nextProblem() {
+    if (idx < problems.length - 1) { idx++; showProblem(); }
+    else { finishGame(); }
+  }
+
+  // 開始・終了
+  function startGame() {
+    problems = createProblems(selectedDans, selectedCount, selectedMode);
+    idx = 0; running = true;
+
+    header.classList.add('hidden');
+    stage.classList.remove('hidden');
+    card.classList.add('playing');
+
+    showProblem();
+  }
+
+  function finishGame() {
+    running = false;
+    card.classList.remove('playing');
+    stage.innerHTML = `
+      <div class="done" role="status" style="text-align:center;">
+        <div class="done-icon" style="font-size: clamp(48px, 8vw, 100px); margin-bottom: 12px;">🏅</div>
+        <h2 style="font-size: clamp(28px, 4vw, 56px); color: var(--accent); margin: 0 0 8px;">よくできました！</h2>
+        <p style="font-size: clamp(18px, 2.4vw, 28px); margin: 0 0 16px;">
+          ${selectedDans.join('・')} のだんを ${problems.length}もん がんばったね！
+        </p>
+        <div class="row" style="display:flex; gap: clamp(10px, 2vw, 18px); justify-content:center;">
+          <button class="btn ghost" id="again" style="background:#dbeafe; color:var(--ink);">
+            もういっかい
+          </button>
+          <button class="btn" id="reset">もどる</button>
+        </div>
+      </div>
+    `;
+
+    $('again').onclick = () => {
+      stage.innerHTML = `
+        <div class="eq" id="eq">
+          <span class="piece" id="L"></span><span class="piece" id="X">×</span>
+          <span class="piece" id="R"></span><span class="piece" id="E">=</span>
+          <span class="piece" id="P"></span>
+        </div>
+      `;
+      L = $('L'); X = $('X'); R = $('R'); E = $('E'); P = $('P');
+      startGame();
+    };
+    $('reset').onclick = () => location.reload();
+  }
+
+  // 全画面タップ：1回で答え、もう1回で次へ
+  card.addEventListener('click', (e) => {
+    if (!running) return;
+    if (e.target.closest('button')) return;
+    if (!showingAnswer) showAnswer(); else nextProblem();
+  });
+
+  // 操作
+  startBtn.addEventListener('click', () => { if (selectedDans.length) startGame(); });
+
+  // もどるボタン：設定画面に戻る（選んだ設定はそのまま残す）
+  $('back-to-settings').addEventListener('click', () => {
+    running = false;
+    card.classList.remove('playing');
+    stage.classList.add('hidden');
+    header.classList.remove('hidden');
+    // 終了画面が出ていた場合にそなえて、ステージの中身を式にもどしておく
+    stage.innerHTML = `
+      <div class="eq" id="eq">
+        <span class="piece" id="L"></span><span class="piece" id="X">×</span>
+        <span class="piece" id="R"></span><span class="piece" id="E">=</span>
+        <span class="piece" id="P"></span>
+      </div>
+    `;
+    L = $('L'); X = $('X'); R = $('R'); E = $('E'); P = $('P');
+  });
+})();
+</script>
+</body>
+</html>
